@@ -1,7 +1,15 @@
 body { 
 margin: 0px; 
+padding: 0;
 overflow: hidden; 
 }
+
+.press-start-2p-regular {
+  font-family: "Press Start 2P", system-ui;
+  font-weight: 400;
+  font-style: normal;
+}
+
 
 .arrow { 
 position: absolute; 
@@ -30,3 +38,34 @@ right:0px;
 height: 100%; 
 }
 
+/* #flash {
+  width: 100vw;    
+  height: 100vh;
+  display: grid;
+  background-image: url(scene.png);
+  position: fixed;
+  background-repeat: no-repeat;
+  background-size: 100vw, 100vh;
+  background-color: black;
+  background-position: inherit;
+  color: white;
+  font-family: "Press Start 2P", system-ui;
+  text-align: center;
+  justify-content: center;
+  align-content: center;
+  opacity: 0;
+}
+
+#flash  p {
+    max-width: 30ch;
+    margin-left: -50%;
+}
+.fade {
+    animation: fade 2s;
+}
+
+@keyframes fade {
+    0% {opacity:1;;} 
+    20% {opacity:1;}
+    100% {opacity:0;}
+} */
