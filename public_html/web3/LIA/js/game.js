@@ -10,3 +10,11 @@ bgImage.src = "img/background.png";
 
 let chImage = new Image();
 chImage.src = "img/placeholder_char1.png";
+
+//  CONTROLS
+
+
+
+const init = function () { 
+
+}
