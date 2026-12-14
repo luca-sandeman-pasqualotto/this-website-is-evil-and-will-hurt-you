@@ -37,6 +37,14 @@ const itemDatabase = {
 // GAME STATE
 let currentIndex = 0;
 let activeChoiceBoxes = [];
+let isAnimating = false;
+
+let animState = {
+    shakeX: 0,
+    shakeY: 0,
+    flashAlpha: 0,
+    spriteOffsetX: 0
+}
 
 // INVENTORY SYSTEM
 let inventory = ["Item 1", "Item 2"];
@@ -53,13 +61,30 @@ const script = [
         speaker: "Me",
         text: "Welcome to the game! Click to continue.",
         bg: bgImage,
-        sprite: chImage
+        sprite: null
     },
     {
         speaker: "bandit",
         text: "testing.",
         bg: bgImage,
-        sprite: chImage
+        sprite: chImage,
+        animation: "slideInLeft",
+        duration: 1500,
+    },
+    {
+        speaker: "bandit",
+        text: "animation test.",
+        bg: bgImage,
+        sprite: chImage,
+        animation: "both",
+        duration: 1500
+    },
+    {
+        speaker: "bandit",
+        text: "testing show item",
+        bg: bgImage,
+        sprite: chImage,
+        showItem: "Item 3"
     },
     {
         speaker: "bandit",
@@ -67,7 +92,7 @@ const script = [
         bg: bgImage,
         sprite: chImage,
         addItem: "Item 3",
-        jumpTo: 3
+        jumpTo: 5
     },
     {
         speaker: "Me",
@@ -75,8 +100,8 @@ const script = [
         bg: bgImage,
         sprite: chImage,
         choices: [
-            { text: "Choice 1", nextIndex: 4 },
-            { text: "Choice 2", nextIndex: 5 }
+            { text: "Choice 1", nextIndex: 6 },
+            { text: "Choice 2 (lose Item 3)", nextIndex: 7, requiresItem: "Item 3" }
         ]
     },
     {
@@ -84,20 +109,21 @@ const script = [
         text: "testing 3.",
         bg: bgImage,
         sprite: chImage,
-        jumpTo:6
+        jumpTo: 8
     },
     {
         speaker: "bandit",
-        text: "testing 4.",
+        text: "thanks.",
         bg: bgImage,
         sprite: chImage,
+        removeItem: "Item 3"
     },
     {
         speaker: "bandit",
-        text: "testing 5.",
+        text: "he's gone.",
         bg: bgImage,
         sprite: null,
-    },
+    }
 ];
 
 // TEXT WRAPPING
@@ -251,22 +277,25 @@ ctx.fillText("Click an item or use up/down to inspect, press ESC to close", canv
 function render() {
     const currentScene = script[currentIndex];
     activeChoiceBoxes = [];
+    
+    ctx.save();
+    ctx.translate(animState.shakeX, animState.shakeY)
 
-    // Draw background
+    // DRAW BACKGROUND
     ctx.fillStyle = "black";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (currentScene.bg && currentScene.bg.complete) {
         ctx.drawImage(currentScene.bg, 0, 0, canvas.width, canvas.height);
     }
-
+    
     // DRAW SPRITE IN CENTER
     const boxHeight = 180;
     const spriteSize = 200;
-    const spriteX = (canvas.width - spriteSize) / 2;
+    const spriteX = (canvas.width - spriteSize) / 2 + animState.spriteOffsetX;
     const spriteY = canvas.height - boxHeight - spriteSize - 10;
-
+    
     if (currentScene.sprite && currentScene.sprite.complete) {
-        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingEnabled = false;
         ctx.drawImage(
             currentScene.sprite,
             0, 0, 32, 32,
@@ -274,15 +303,46 @@ function render() {
             spriteY,
             spriteSize,
             spriteSize);
-    }
-    
-    // DRAW TEXT BOX
-    const boxY = canvas.height - boxHeight - 20;
-    ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
-    ctx.fillRect(40, boxY, canvas.width - 80, boxHeight);
-    ctx.strokeStyle = "white";
-    ctx.lineWidth = 4;
+        }
+        
+        // DRAW TEXT BOX
+        const boxY = canvas.height - boxHeight - 20;
+        ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+        ctx.fillRect(40, boxY, canvas.width - 80, boxHeight);
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 4;
     ctx.strokeRect(40, boxY, canvas.width - 80, boxHeight);
+    
+    
+    // DRAW ITEM SHOWN
+    if (currentScene.showItem) {
+        const shownData = itemDatabase[currentScene.showItem] || {
+            name: currentScene.showItem,
+            icon: null
+        };
+
+        const cardW = 130;
+        const cardH = 130;
+        // POSITION ITEM CARD
+        const cardX = canvas.width - cardW - 40;
+        const cardY = boxY - cardH - 10
+
+        // BACKGROUND AND BORDER
+        ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+        ctx.fillRect(cardX, cardY, cardW, cardH);
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 4;
+        ctx.strokeRect(cardX, cardY, cardW, cardH);
+
+        // DRAW ITEM IN CARD
+        const iconSize = 72;
+        const iconX = cardX + (cardW - iconSize) / 2;
+        const iconY = cardY + (cardH - iconSize) / 2;
+
+        if (shownData.icon.complete && shownData.icon.naturalWidth > 0) {
+            ctx.drawImage(shownData.icon, iconX, iconY, iconSize, iconSize);
+        }
+    }
 
     // DRAW SPEAKER
     ctx.fillStyle = "#ffd700";
@@ -295,44 +355,109 @@ function render() {
     ctx.font = "20px Arial";
     wrapText(currentScene.text, 60, boxY + 80, canvas.width - 120, 28);
 
-    // DRAW CHOICES OR NEXT PROMPT
-    if (currentScene.choices) {
-        currentScene.choices.forEach((choice, index) => {
-            const btnW = Math.min(650, canvas.width - 100);
-            const btnH = 50;
-            const btnX = (canvas.width - btnW) / 2;
-            const btnY = 80 + index * 65;
-
-            // Fixed capitalization: activeChoiceBoxes
-            activeChoiceBoxes.push({
-                x: btnX,
-                y: btnY,
-                width: btnW,
-                height: btnH,
-                nextIndex: choice.nextIndex
-            });
-
-            // Fixed contrast: dark background so white text is visible
-            ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
-            ctx.fillRect(btnX, btnY, btnW, btnH);
-            ctx.strokeStyle = "white";
-            ctx.lineWidth = 2;
-            ctx.strokeRect(btnX, btnY, btnW, btnH);
-
+    if (!isAnimating) {
+        if (currentScene.choices) {
+            // DRAW CHOICES OR NEXT PROMPT
+            if (currentScene.choices) {
+                const availableChoices = currentScene.choices.filter(choice => {
+                    return !choice.requiresItem || inventory.includes(choice.requiresItem);
+                });
+        
+                availableChoices.forEach((choice, index) => {
+                    const btnW = Math.min(650, canvas.width - 100);
+                    const btnH = 50;
+                    const btnX = (canvas.width - btnW) / 2;
+                    const btnY = 80 + index * 65;
+        
+                    activeChoiceBoxes.push({
+                        x: btnX,
+                        y: btnY,
+                        width: btnW,
+                        height: btnH,
+                        nextIndex: choice.nextIndex
+                    });
+        
+                    ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
+                    ctx.fillRect(btnX, btnY, btnW, btnH);
+                    ctx.strokeStyle = "white";
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(btnX, btnY, btnW, btnH);
+        
+                    ctx.fillStyle = "white";
+                    ctx.font = "20px Arial";
+                    ctx.textAlign = "left";
+                    ctx.fillText(choice.text, btnX + 15, btnY + 32);
+                });
+            }
+        } else if (currentIndex < script.length - 1) {
             ctx.fillStyle = "white";
-            ctx.font = "20px Arial";
-            ctx.textAlign = "left";
-            ctx.fillText(choice.text, btnX + 15, btnY + 32);
-        });
-    } else if (currentIndex < script.length - 1) {
-        ctx.fillStyle = "white";
-        ctx.font = "18px Arial";
-        ctx.textAlign = "right";
-        ctx.fillText("Click or press ENTER/SPACE to continue...", canvas.width - 70, boxY + boxHeight - 20);
+            ctx.font = "18px Arial";
+            ctx.textAlign = "right";
+            ctx.fillText("Click or press ENTER/SPACE to continue...", canvas.width - 70, boxY + boxHeight - 20);
+        }
     }
+    
+    ctx.restore()
+    
+    if (animState.flashAlpha > 0) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${animState.flashAlpha})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
     // DRAW INVENTORY OVERLAY AND BUTTON
     drawInventoryModal();
     drawInvButton();
+}
+
+function playSceneAnimation(scene) {
+    isAnimating = true;
+    const startTime = performance.now();
+    const duration = scene.duration || 1000; 
+    const offscreenDist = canvas.width / 2 + 200;
+
+    function animateFrame(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const easeOut = 1 - Math.pow(1 - progress, 3);
+
+        // SLIDE-IN ANIMATION
+        if (scene.animation === "slideInLeft") {
+            animState.spriteOffsetX = -offscreenDist * (1 - easeOut);
+        } else if (scene.animation === "slideInRight") {
+             animState.spriteOffsetX = offscreenDist * (1 - easeOut);
+        }
+        // SCREEN SHAKE
+        if (scene.animation === "shake" || scene.animation === "both") {
+            const intensity = 12 * (1 - progress);
+            animState.shakeX = (Math.random() - 0.5) * intensity
+            animState.shakeY = (Math.random() - 0.5) * intensity
+        }
+        // FLASH
+        if (scene.animation === "flash" || scene.animation === "both") {
+            animState.flashAlpha = 1 - progress;
+        }
+
+        render();
+
+        if (progress < 1) {
+            requestAnimationFrame(animateFrame);
+        } else {
+            // RESET
+            animState.shakeX = 0;
+            animState.shakeY = 0;
+            animState.flashAlpha = 0;
+            animState.spriteOffsetX = 0;
+            isAnimating = false;
+
+            if (currentIndex < script.length - 1) {
+                const nextIndex = scene.jumpTo !== undefined ? scene.jumpTo : currentIndex + 1;
+                goToScene(nextIndex);
+            } else {
+                render();
+            }
+        }
+    }
+    requestAnimationFrame(animateFrame);
 }
 
 // SCENE ADVANCEMENT AND INVENTORY MANAGEMENT
@@ -349,7 +474,11 @@ function goToScene(index) {
         inventory = inventory.filter(item => item !== scene.removeItem);
     }
 
-    render();
+    if (scene.animation) {
+        playSceneAnimation(scene);
+    } else {
+        render();
+    }
 }
 
 function advanceDialogue() {
@@ -370,6 +499,7 @@ function toggleInventory() {
 
 // CONTROLS
 canvas.addEventListener("click", function (e) {
+    if (isAnimating) return;
     const rect = canvas.getBoundingClientRect();
     const mouseX = e.clientX - rect.left;
     const mouseY = e.clientY - rect.top;
@@ -438,6 +568,7 @@ document.addEventListener("keydown", function (e) {
     }
     
     if (e.code === "Enter" || e.code === "Space") {
+    if (isAnimating) return;
         advanceDialogue();
     }
 });
