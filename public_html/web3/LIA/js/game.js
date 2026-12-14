@@ -46,6 +46,12 @@ let animState = {
     spriteOffsetX: 0
 }
 
+// TYPERWRITER STATE
+let displayedChars = 0;
+let isTyping = false;
+let typewriterTimer = null;
+const typingSpeed = 30;
+
 // INVENTORY SYSTEM
 let inventory = ["Item 1", "Item 2"];
 let inventoryVisible = false;
@@ -70,6 +76,7 @@ const script = [
         sprite: chImage,
         animation: "slideInLeft",
         duration: 1500,
+        autoAdvance: false
     },
     {
         speaker: "bandit",
@@ -77,7 +84,8 @@ const script = [
         bg: bgImage,
         sprite: chImage,
         animation: "both",
-        duration: 1500
+        duration: 1500,
+        autoAdvance: false
     },
     {
         speaker: "bandit",
@@ -125,6 +133,30 @@ const script = [
         sprite: null,
     }
 ];
+
+// TYPEWRITER
+function startTypewriter(fullText) {
+    clearInterval(typewriterTimer);
+    displayedChars = 0;
+    isTyping = true;
+
+    typewriterTimer = setInterval(() => {
+        displayedChars++;
+        render();
+
+        if (displayedChars >= fullText.length) {
+            finishTypewriter();
+        }
+    }, typingSpeed);
+} 
+
+function finishTypewriter() {
+    clearInterval(typewriterTimer);
+    const currentScene = script[currentIndex];
+    displayedChars = currentScene.text.length;
+    isTyping = false;
+    render();
+}
 
 // TEXT WRAPPING
 function wrapText(text, x, y, maxWidth, lineHeight) {
@@ -303,14 +335,14 @@ function render() {
             spriteY,
             spriteSize,
             spriteSize);
-        }
+    }
         
-        // DRAW TEXT BOX
-        const boxY = canvas.height - boxHeight - 20;
-        ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
-        ctx.fillRect(40, boxY, canvas.width - 80, boxHeight);
-        ctx.strokeStyle = "white";
-        ctx.lineWidth = 4;
+    // DRAW TEXT BOX
+    const boxY = canvas.height - boxHeight - 20;
+    ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
+    ctx.fillRect(40, boxY, canvas.width - 80, boxHeight);
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 4;
     ctx.strokeRect(40, boxY, canvas.width - 80, boxHeight);
     
     
@@ -339,7 +371,7 @@ function render() {
         const iconX = cardX + (cardW - iconSize) / 2;
         const iconY = cardY + (cardH - iconSize) / 2;
 
-        if (shownData.icon.complete && shownData.icon.naturalWidth > 0) {
+        if (shownData.icon && shownData.icon.complete && shownData.icon.naturalWidth > 0) {
             ctx.drawImage(shownData.icon, iconX, iconY, iconSize, iconSize);
         }
     }
@@ -350,45 +382,44 @@ function render() {
     ctx.textAlign = "left";
     ctx.fillText(currentScene.speaker, 60, boxY + 40);
 
-    // DRAW DIALOGUE TEXT (Fixed: now draws currentScene.text)
+    // DRAW DIALOGUE TEXT (Typewriter sliced)
     ctx.fillStyle = "white";
     ctx.font = "20px Arial";
-    wrapText(currentScene.text, 60, boxY + 80, canvas.width - 120, 28);
+    const visibleText = currentScene.text.slice(0, displayedChars);
+    wrapText(visibleText, 60, boxY + 80, canvas.width - 120, 28);
 
-    if (!isAnimating) {
+    // DRAW CHOICES OR NEXT PROMPT (Only after typing & animations finish)
+     if (!isAnimating && !isTyping) {
         if (currentScene.choices) {
-            // DRAW CHOICES OR NEXT PROMPT
-            if (currentScene.choices) {
-                const availableChoices = currentScene.choices.filter(choice => {
-                    return !choice.requiresItem || inventory.includes(choice.requiresItem);
+            const availableChoices = currentScene.choices.filter(choice => {
+                return !choice.requiresItem || inventory.includes(choice.requiresItem);
+            });
+
+            availableChoices.forEach((choice, index) => {
+                const btnW = Math.min(650, canvas.width - 100);
+                const btnH = 50;
+                const btnX = (canvas.width - btnW) / 2;
+                const btnY = 80 + index * 65;
+
+                activeChoiceBoxes.push({
+                    x: btnX,
+                    y: btnY,
+                    width: btnW,
+                    height: btnH,
+                    nextIndex: choice.nextIndex
                 });
-        
-                availableChoices.forEach((choice, index) => {
-                    const btnW = Math.min(650, canvas.width - 100);
-                    const btnH = 50;
-                    const btnX = (canvas.width - btnW) / 2;
-                    const btnY = 80 + index * 65;
-        
-                    activeChoiceBoxes.push({
-                        x: btnX,
-                        y: btnY,
-                        width: btnW,
-                        height: btnH,
-                        nextIndex: choice.nextIndex
-                    });
-        
-                    ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
-                    ctx.fillRect(btnX, btnY, btnW, btnH);
-                    ctx.strokeStyle = "white";
-                    ctx.lineWidth = 2;
-                    ctx.strokeRect(btnX, btnY, btnW, btnH);
-        
-                    ctx.fillStyle = "white";
-                    ctx.font = "20px Arial";
-                    ctx.textAlign = "left";
-                    ctx.fillText(choice.text, btnX + 15, btnY + 32);
-                });
-            }
+
+                ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
+                ctx.fillRect(btnX, btnY, btnW, btnH);
+                ctx.strokeStyle = "white";
+                ctx.lineWidth = 2;
+                ctx.strokeRect(btnX, btnY, btnW, btnH);
+
+                ctx.fillStyle = "white";
+                ctx.font = "20px Arial";
+                ctx.textAlign = "left";
+                ctx.fillText(choice.text, btnX + 15, btnY + 32);
+            });
         } else if (currentIndex < script.length - 1) {
             ctx.fillStyle = "white";
             ctx.font = "18px Arial";
@@ -449,11 +480,12 @@ function playSceneAnimation(scene) {
             animState.spriteOffsetX = 0;
             isAnimating = false;
 
-            if (currentIndex < script.length - 1) {
+            // Only auto-advance if autoAdvance is NOT set to false
+            if (scene.autoAdvance !== false && currentIndex < script.length - 1) {
                 const nextIndex = scene.jumpTo !== undefined ? scene.jumpTo : currentIndex + 1;
                 goToScene(nextIndex);
             } else {
-                render();
+                render(); // Unlocks controls and shows "Click to continue..."
             }
         }
     }
@@ -467,13 +499,17 @@ function goToScene(index) {
 
     if (scene.addItem && !inventory.includes(scene.addItem)) {
         inventory.push(scene.addItem);
-        selectedItemIndex = inventory.length - 1; // Select the newly added item
+        selectedItemIndex = inventory.length - 1;
     }
 
     if (scene.removeItem) {
         inventory = inventory.filter(item => item !== scene.removeItem);
     }
 
+    // TYPEWRITER
+    startTypewriter(scene.text);
+
+    // ANIMATION (Only once!)
     if (scene.animation) {
         playSceneAnimation(scene);
     } else {
@@ -483,6 +519,14 @@ function goToScene(index) {
 
 function advanceDialogue() {
     // Fixed: stop advancing only when choices ARE on screen (> 0)
+    if (isAnimating || inventoryVisible) return;
+
+    // ALLOW CLICKING TO ADVANCE TYPE
+    if (isTyping) {
+        finishTypewriter();
+        return;
+    }
+
     if (activeChoiceBoxes.length > 0) return;
 
     const currentScene = script[currentIndex];
@@ -493,6 +537,7 @@ function advanceDialogue() {
 }
 
 function toggleInventory() {
+    if (isTyping) finishTypewriter();
     inventoryVisible = !inventoryVisible;
     render();
 }
@@ -550,6 +595,8 @@ canvas.addEventListener("click", function (e) {
 });
 
 document.addEventListener("keydown", function (e) {
+    if (isAnimating) return; // Locks all keys during unskippable scenes
+
     if (e.code === "KeyI" || (e.code === "Escape" && inventoryVisible)) {
         toggleInventory();
         return;
@@ -568,7 +615,6 @@ document.addEventListener("keydown", function (e) {
     }
     
     if (e.code === "Enter" || e.code === "Space") {
-    if (isAnimating) return;
         advanceDialogue();
     }
 });
@@ -579,4 +625,4 @@ chImage.onload = render;
 invImage.onload = render;
 
 // INITIAL RENDER
-render();
+goToScene(0);
