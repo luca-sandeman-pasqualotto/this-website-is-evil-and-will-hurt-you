@@ -14,15 +14,23 @@ chImage.src = "img/placeholder_char1.png";
 var invImage = new Image();
 invImage.src = "img/placeholder_char2.png";
 
+// ITEM DATABASE
 const itemDatabase = {
-    "item1": {
+    "Item 1": {
         name: "Item 1",
+        icon: invImage,
         description: "This is item 1.",
     },
-    "item2": {
+    "Item 2": {
         name: "Item 2",
+        icon: invImage,
         description: "This is item 2.",
     },
+    "Item 3": {
+        name: "Item 3",
+        icon: invImage,
+        description: "This is item 3.",
+    }
     // Add more items as needed
 };
 
@@ -31,7 +39,7 @@ let currentIndex = 0;
 let activeChoiceBoxes = [];
 
 // INVENTORY SYSTEM
-let inventory = [];
+let inventory = ["Item 1", "Item 2"];
 let inventoryVisible = false;
 let selectedItemIndex = 0;
 let inventorySlotBoxes = [];
@@ -54,13 +62,21 @@ const script = [
         sprite: chImage
     },
     {
+        speaker: "bandit",
+        text: "testing item.",
+        bg: bgImage,
+        sprite: chImage,
+        addItem: "Item 3",
+        jumpTo: 3
+    },
+    {
         speaker: "Me",
         text: "testing 2.",
         bg: bgImage,
         sprite: chImage,
         choices: [
-            { text: "Choice 1", nextIndex: 3 },
-            { text: "Choice 2", nextIndex: 4 }
+            { text: "Choice 1", nextIndex: 4 },
+            { text: "Choice 2", nextIndex: 5 }
         ]
     },
     {
@@ -68,7 +84,7 @@ const script = [
         text: "testing 3.",
         bg: bgImage,
         sprite: chImage,
-        jumpTo: 5
+        jumpTo:6
     },
     {
         speaker: "bandit",
@@ -174,37 +190,54 @@ function drawInventoryModal() {
         });
 
         const isSelected = index === selectedItemIndex;
-        ctx.fillStyle = isSelected ? "rgba(255, 215, 0, 0.8)" : "rgba(0, 0, 0, 0.8)";
+        ctx.fillStyle = isSelected ? "#ffd700cc" : "rgba(0, 0, 0, 0.8)";
         ctx.fillRect(slotX, slotY, slotW, slotH);
       
         ctx.strokeStyle = isSelected ? "rgba(255, 215, 0, 0.8)" : "white";
-        ctx.lineWidth = isSelected ? 4 : 2;
+        ctx.lineWidth = isSelected ? 3 : 1;
+        ctx.strokeRect(slotX, slotY, slotW, slotH); // changed fillrect to strokerect
+
+        const slotData = itemDatabase[item] || { name: item, icon: null };
+
+        if (slotData.icon && slotData.icon.complete && slotData.icon.naturalWidth > 0) {
+            ctx.drawImage(slotData.icon, slotX + 8, slotY + 9, 32, 32);
+        }
 
         ctx.fillStyle = isSelected ? "black" : "white";
         ctx.font = isSelected ? "bold 18px Arial" : "18px Arial";
         ctx.textAlign = "left";
-        ctx.fillText(itemDatabase[item].name, slotX + 10, slotY + 32);
+        ctx.fillText(slotData.name, slotX + 48, slotY + 32);
     });
 
     // Selected item description
     const selectedItem = inventory[selectedItemIndex];
     const itemData = itemDatabase[selectedItem] || {
-        name: "Unknown",
+        name: selectedItem,
+        icon: null,
         description: "No description available."
     };
 
     const descX = splitX + 20;
     const descY = panelY + 60;
     const descMaxW = panelW - 260;
+    const iconSize = 64;
+
+    // ITEM IMAGE
+    ctx.strokeStyle = "#ffd700";
+    ctx.lineWidth = 2;
+        ctx.strokeRect(descX, descY, iconSize, iconSize);
+        if (itemData.icon && itemData.icon.complete && itemData.icon.naturalWidth > 0) {
+            ctx.drawImage(itemData.icon, descX + 4, descY + 4, iconSize - 8, iconSize - 8);
+        }
 
     ctx.fillStyle = "#aaa";
     ctx.font = "18px Arial";
     ctx.textAlign = "left";
-    ctx.fillText(itemData.name, descX, descY);
+    ctx.fillText(itemData.name, descX + iconSize + 15, descY + 38);
 
     ctx.fillStyle = "white";
     ctx.font = "16px Arial";
-    wrapText(itemData.description, descX, descY, descMaxW, 28);
+    wrapText(itemData.description, descX, descY + 96, descMaxW, 28);
 }
 
 // FOOTER 
@@ -298,8 +331,8 @@ function render() {
         ctx.fillText("Click or press ENTER/SPACE to continue...", canvas.width - 70, boxY + boxHeight - 20);
     }
     // DRAW INVENTORY OVERLAY AND BUTTON
-    drawInvButton();
     drawInventoryModal();
+    drawInvButton();
 }
 
 // SCENE ADVANCEMENT AND INVENTORY MANAGEMENT
@@ -325,8 +358,8 @@ function advanceDialogue() {
 
     const currentScene = script[currentIndex];
     if (currentIndex < script.length - 1) {
-        currentIndex = currentScene.jumpTo !== undefined ? currentScene.jumpTo : currentIndex + 1;
-        render();
+        const nextIndex = currentScene.jumpTo !== undefined ? currentScene.jumpTo : currentIndex + 1;
+        goToScene(nextIndex);
     }
 }
 
@@ -376,8 +409,7 @@ canvas.addEventListener("click", function (e) {
                 mouseY >= box.y &&
                 mouseY <= box.y + box.height
             ) {
-                currentIndex = box.nextIndex;
-                render();
+                goToScene(box.nextIndex);
                 return;
             }
         }
@@ -388,7 +420,7 @@ canvas.addEventListener("click", function (e) {
 });
 
 document.addEventListener("keydown", function (e) {
-    if (e.code === "Keyl" || (e.code === "Escape" && inventoryVisible)) {
+    if (e.code === "KeyI" || (e.code === "Escape" && inventoryVisible)) {
         toggleInventory();
         return;
     }
@@ -398,7 +430,7 @@ document.addEventListener("keydown", function (e) {
                 selectedItemIndex = (selectedItemIndex + 1) % inventory.length;
                 render();
             } else if (e.code === "ArrowUp") {
-                selectedItemIndex = (selectedItemIndex - 1) % inventory.length;
+                selectedItemIndex = (selectedItemIndex - 1 + inventory.length) % inventory.length;
                 render();
             }
         }
@@ -409,7 +441,6 @@ document.addEventListener("keydown", function (e) {
         advanceDialogue();
     }
 });
-
 
 // REDRAW FIRST SCENE WHEN IMAGES LOAD
 bgImage.onload = render;
